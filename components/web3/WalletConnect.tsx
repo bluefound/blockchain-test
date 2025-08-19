@@ -6,6 +6,9 @@ import ReactGA from 'react-ga4';
 import { useRecoilState } from 'recoil';
 import { useConnect } from 'wagmi';
 import { WalletType } from './WalletPopover';
+import { toast } from 'react-toastify';
+import { saveConnectionState } from '@/hooks/user';
+
 ReactGA.event({ category: EventCategory.Global, action: EventName.ToInvitation });
 
 type WalletConnectProps = {
@@ -13,7 +16,7 @@ type WalletConnectProps = {
 };
 
 function WalletConnect({ setWalletType }: WalletConnectProps) {
-  const { connect, connectors } = useConnect({
+  const { connect, connectors, connectAsync } = useConnect({
     onSuccess: () => {
       ReactGA.event({ category: EventCategory.Global, action: EventName.ConnectResult, label: 'success' });
     },
@@ -23,21 +26,63 @@ function WalletConnect({ setWalletType }: WalletConnectProps) {
         window.open('https://metamask.io');
         return;
       }
+      handleWalletError(error, lastWalletTypeRef.current ?? '');
     },
   });
   const [downloadClick, setDownloadClick] = useRecoilState(downloadClickAtom);
+  const lastWalletTypeRef = React.useRef<string | undefined>(undefined);
+  const retryRef = React.useRef<Record<string, number>>({});
+
+  // Add error handling for each wallet type
+  const handleWalletError = (error: any, walletType: string) => {
+    const errorMessages: Record<string, string> = {
+      meta_mask: "Please install MetaMask extension or check if it's unlocked",
+      token_pocket: "Please install TokenPocket or check if it's unlocked",
+      bitget_wallet: "Please install Bitget Wallet or check if it's unlocked",
+      particle_network: 'Particle Network connection failed. Please try again.',
+      wallet_connect: 'WalletConnect connection failed. Please try again.',
+    };
+
+    // Common user-friendly fallbacks
+    if (error?.message?.includes('User rejected')) {
+      toast.error('Connection request rejected. Please try again.');
+      return;
+    }
+
+    toast.error(errorMessages[walletType] || 'Connection failed. Please try again.');
+  };
 
   /**
-   * connectWallet
-   * @param connector
+   * connectWallet with simple retry (max 1 retry per wallet type)
    */
-  const connectWallet = (connector: any | undefined) => {
-    connector && connect({ connector });
+  const connectWallet = async (connector: any | undefined, walletType: string) => {
+    if (!connector) return;
+    try {
+      await connectAsync({ connector });
+      saveConnectionState(walletType);
+    } catch (err) {
+      const count = retryRef.current[walletType] ?? 0;
+      if (count < 1) {
+        retryRef.current[walletType] = count + 1;
+        // Small delay before retry
+        setTimeout(async () => {
+          try {
+            await connectAsync({ connector });
+            saveConnectionState(walletType);
+          } catch (e) {
+            handleWalletError(e, walletType);
+          }
+        }, 400);
+      } else {
+        handleWalletError(err, walletType);
+      }
+    }
   };
 
   const onConnectClick = (type: string, index: number) => {
+    lastWalletTypeRef.current = type;
     ReactGA.event({ category: EventCategory.Global, action: EventName.ConnectWallet, label: type });
-    connectWallet(connectors[index]);
+    connectWallet(connectors[index], type);
   };
 
   return (

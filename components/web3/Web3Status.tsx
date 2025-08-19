@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { polygon } from 'wagmi/chains';
+import { polygon, linea, bsc } from 'wagmi/chains';
 import { Platform } from '@/constants';
 import { useRouter } from 'next/router';
 import Button from '@/components/button';
@@ -23,7 +23,7 @@ function Web3Status() {
   const { chain } = useNetwork();
   const isMounted = useIsMounted();
   const { mutate } = useMutationLogin();
-  const { address } = useAccount();
+  const { address, isConnecting } = useAccount();
   const setAccessToken = useSetRecoilState(accessTokenAtom);
   const unwatchAccount = useRef<() => void>();
   const { signInWithEthereum } = useSignInWithEthereum({
@@ -44,10 +44,14 @@ function Web3Status() {
       unwatchAccount.current?.();
     },
   });
-  const { switchNetwork } = useSwitchNetwork({ chainId: polygon.id });
+  const { switchNetwork } = useSwitchNetwork();
 
   const [isOpen, setIsOpen] = useRecoilState(isConnectPopoverOpen);
   const posterCapture = useRecoilValue(posterCaptureAtom);
+
+  // Supported networks for this dApp
+  const supportedNetworks = [polygon, linea, bsc];
+  const isNetworkSupported = supportedNetworks.some((n) => n.id === chain?.id);
 
   useEffect(() => {
     const accessToken = getAccessToken({ address });
@@ -61,17 +65,26 @@ function Web3Status() {
   }
 
   if (isConnected) {
-    if (chain?.unsupported) {
+    if (!isNetworkSupported) {
       return (
-        <Button size="small" type="error" className="h-10" onClick={() => switchNetwork?.()}>
-          Wrong Network
-        </Button>
+        <div className="flex items-center gap-2">
+          <span className="text-xs opacity-80">Network: {chain?.name ?? 'Unknown'}</span>
+          <Button
+            size="small"
+            type="error"
+            className="h-10"
+            onClick={() => switchNetwork?.(polygon.id)}
+          >
+            Switch to Polygon
+          </Button>
+        </div>
       );
     }
     return (
       <div className="flex items-center">
         {router.pathname === '/gamer' && posterCapture && <PosterButton />}
-        <div className="flex rounded-full bg-[#44465F]/60 text-sm">
+        <div className="flex items-center gap-2 rounded-full bg-[#44465F]/60 text-sm">
+          <span className="ml-3 hidden text-xs opacity-80 md:inline">Network: {chain?.name}</span>
           <Web3StatusInner />
         </div>
       </div>
@@ -80,8 +93,8 @@ function Web3Status() {
     return (
       <div>
         <Popover open={isOpen} onOpenChange={(op) => setIsOpen(op)} render={({ close }) => <WalletPopover close={close} />}>
-          <Button size="small" type="gradient" className="h-10 w-[120px]">
-            Connect
+          <Button size="small" type="gradient" className="h-10 w-[120px]" disabled={isConnecting}>
+            {isConnecting ? 'Connecting...' : 'Connect'}
           </Button>
         </Popover>
       </div>

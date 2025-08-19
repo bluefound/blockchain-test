@@ -21,6 +21,34 @@ import { useFetchUserNotSubmittedList, useMutationUserSubmittedList } from './da
 import { useFetchArcanaInvitationInfo } from './dashboard/referral';
 import { useMutationTasksStatus } from './dashboard/task';
 
+// ---- Connection persistence helpers ----
+const LAST_CONNECTED_WALLET_KEY = 'lastConnectedWallet';
+
+export const saveConnectionState = (connector: string) => {
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(LAST_CONNECTED_WALLET_KEY, connector);
+    }
+  } catch {}
+};
+
+export const getLastConnectedWallet = (): string | null => {
+  try {
+    if (typeof window !== 'undefined') {
+      return window.localStorage.getItem(LAST_CONNECTED_WALLET_KEY);
+    }
+  } catch {}
+  return null;
+};
+
+export const clearLastConnectedWallet = () => {
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem(LAST_CONNECTED_WALLET_KEY);
+    }
+  } catch {}
+};
+
 export const useMutationLogin = () => {
   const setUserInfo = useSetRecoilState(userInfoAtom);
   const setAccessTokenAtom = useSetRecoilState(accessTokenAtom);
